@@ -36,7 +36,9 @@ type Claims = { id: string; role: Role; name: string; email: string };
 type AuthedRequest = Request & { user?: Claims };
 
 const demoMode = !process.env.MONGODB_URI;
-if (!demoMode && (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32)) {
+const jwtSecretConfigured = Boolean(process.env.JWT_SECRET && process.env.JWT_SECRET.length >= 32);
+const jwtConfigMissing = process.env.VERCEL === "1" && !jwtSecretConfigured;
+if (!demoMode && !jwtSecretConfigured) {
   throw new Error("JWT_SECRET must be set to at least 32 characters when MongoDB is configured.");
 }
 const jwtSecret = process.env.JWT_SECRET ?? randomBytes(48).toString("hex");
@@ -56,6 +58,9 @@ const ensureDatabase = async () => {
   await mongoConnection;
 };
 app.use("/api", (_req, _res, next) => {
+  if (jwtConfigMissing && _req.originalUrl !== "/api/health") {
+    return _res.status(503).json({ error: "Server setup is incomplete: configure JWT_SECRET (32+ characters) in the Vercel Production environment, then redeploy." });
+  }
   void ensureDatabase().then(() => next()).catch(next);
 });
 
@@ -205,7 +210,12 @@ const validatedProfile = z.object({
   availability: z.string().trim().max(300),
 });
 
-app.get("/api/health", (_req, res) => res.json({ ok: true, mode: demoMode ? "demo" : "mongodb" }));
+app.get("/api/health", (_req, res) => res.json({
+  ok: true,
+  mode: demoMode ? "demo" : "mongodb",
+  databaseConfigured: !demoMode,
+  jwtSecretConfigured,
+}));
 app.post("/api/auth/demo", (req, res) => {
   if (!demoMode) return res.status(404).json({ error: "Demo access is disabled." });
   const input = z.object({ role: z.enum(["admin", "volunteer"]) }).safeParse(req.body);
