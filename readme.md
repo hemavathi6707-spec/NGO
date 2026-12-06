@@ -69,7 +69,7 @@ The Express server serves the built frontend and API on `http://localhost:3001`.
 
 ## Deploy to Vercel
 
-The `api/[...path].ts` function forwards `/api/*` requests to the Express API, so signup and the other API routes work on a Vercel deployment as well as locally. In the Vercel project settings, add `MONGODB_URI` and a random `JWT_SECRET` (at least 32 characters) under **Settings → Environment Variables**, then redeploy. Without MongoDB configured, the API falls back to temporary demo data; do not use that mode for real accounts or persistent volunteer records.
+The `api/index.ts` function and `vercel.json` rewrite forward `/api/*` requests to the Express API, including nested routes such as signup. In the Vercel project settings, add `MONGODB_URI` and a random `JWT_SECRET` (at least 32 characters) under **Settings → Environment Variables**, then redeploy. Without MongoDB configured, the API falls back to temporary demo data; do not use that mode for real accounts or persistent volunteer records.
 
 ## Project commands
 
