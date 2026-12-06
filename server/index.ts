@@ -6,6 +6,7 @@ import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import { randomBytes } from "node:crypto";
 import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { z } from "zod";
 
 type Role = "admin" | "volunteer";
@@ -39,9 +40,24 @@ if (!demoMode && (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32)
   throw new Error("JWT_SECRET must be set to at least 32 characters when MongoDB is configured.");
 }
 const jwtSecret = process.env.JWT_SECRET ?? randomBytes(48).toString("hex");
-const app = express();
+export const app = express();
 app.use(cors({ origin: process.env.CLIENT_ORIGIN?.split(",") ?? "http://localhost:5173" }));
 app.use(express.json({ limit: "1mb" }));
+
+let mongoConnection: Promise<typeof mongoose> | null = null;
+const ensureDatabase = async () => {
+  if (demoMode || mongoose.connection.readyState === 1) return;
+  if (!mongoConnection) {
+    mongoConnection = mongoose.connect(process.env.MONGODB_URI!).catch((error: unknown) => {
+      mongoConnection = null;
+      throw error;
+    });
+  }
+  await mongoConnection;
+};
+app.use("/api", (_req, _res, next) => {
+  void ensureDatabase().then(() => next()).catch(next);
+});
 
 const UserModel = mongoose.model(
   "VolunteerUser",
@@ -414,13 +430,16 @@ app.use((req, res, next) => {
 
 const port = Number(process.env.PORT ?? 3001);
 const start = async () => {
-  if (!demoMode) {
-    await mongoose.connect(process.env.MONGODB_URI!);
-    console.log("Connected to MongoDB.");
-  }
+  await ensureDatabase();
+  if (!demoMode) console.log("Connected to MongoDB.");
   app.listen(port, () => console.log(`Goodhands API listening on http://localhost:${port} (${demoMode ? "demo mode" : "MongoDB mode"})`));
 };
-void start().catch((error: unknown) => {
-  console.error("Could not start API:", error);
-  process.exitCode = 1;
-});
+
+if (process.env.VERCEL !== "1" && process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  void start().catch((error: unknown) => {
+    console.error("Could not start API:", error);
+    process.exitCode = 1;
+  });
+}
+
+export default app;
