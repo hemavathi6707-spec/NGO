@@ -58,7 +58,7 @@ const ensureDatabase = async () => {
   await mongoConnection;
 };
 app.use("/api", (_req, _res, next) => {
-  if (jwtConfigMissing && _req.originalUrl !== "/api/health") {
+  if (jwtConfigMissing && !(_req.method === "GET" && _req.path === "/health")) {
     return _res.status(503).json({ error: "Server setup is incomplete: configure JWT_SECRET (32+ characters) in the Vercel Production environment, then redeploy." });
   }
   void ensureDatabase().then(() => next()).catch(next);
